@@ -43,6 +43,8 @@ for (const type of ['pointerdown', 'pointerup', 'touchend', 'click']) {
 const SOUNDS = {
   tap: [[880, 0, 0.12, 0.5]], // a soft pop
   item: [[587, 0, 0.3, 0.5], [880, 0.1, 0.45, 0.5]], // wooden double knock
+  mini: [[1568, 0, 0.05, 0.16]], // side mission: tiny tick
+  missions: [[1319, 0, 0.07, 0.18], [1760, 0.07, 0.14, 0.18]], // all side missions: two small blips
   all: [[523, 0, 0.9, 0.3], [659, 0.08, 0.9, 0.3], [784, 0.16, 0.9, 0.3], [1319, 0.3, 1.1, 0.3]], // warm chime
 };
 
@@ -141,4 +143,65 @@ window.exportXlsx = function (fileName, sheetsJson) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+};
+
+// A dialog with real inputs: phones open their keyboard reliably for these.
+window.askForm = function (title, fieldsJson) {
+  return new Promise((resolve) => {
+    const make = (tag, css, parent) => {
+      const el = document.createElement(tag);
+      el.style.cssText = css;
+      if (parent) parent.appendChild(el);
+      return el;
+    };
+    const back = make('div', 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);' +
+      'display:flex;justify-content:center;align-items:flex-start;overflow-y:auto;' +
+      'padding:min(12vh,90px) 20px 40px;box-sizing:border-box;' +
+      'font-family:-apple-system,system-ui,sans-serif', document.body);
+    const form = make('form', 'background:#fff;border-radius:20px;padding:20px;width:100%;' +
+      'max-width:340px;box-sizing:border-box;flex-shrink:0', back);
+    make('div', 'font-weight:700;font-size:18px;color:#1C1B22;text-align:center', form)
+      .textContent = title;
+    const inputs = JSON.parse(fieldsJson).map((f) => {
+      const area = f.type === 'area';
+      const input = make(area ? 'textarea' : 'input',
+        'display:block;width:100%;box-sizing:border-box;margin-top:12px;padding:12px;' +
+        'font-size:16px;border:1px solid #ddd;border-radius:12px;color:#1C1B22;background:#fff', form);
+      if (area) {
+        input.rows = innerHeight < 500 ? 3 : 8; // shorter when sideways
+      } else if (f.type === 'decimal' || f.type === 'numeric') {
+        input.type = 'text';
+        input.inputMode = f.type;
+      } else {
+        input.type = f.type;
+      }
+      input.placeholder = f.label;
+      input.value = f.value;
+      input.autocapitalize = f.type === 'text' ? 'sentences' : 'off';
+      return input;
+    });
+    const row = make('div', 'display:flex;gap:10px;margin-top:16px', form);
+    const button = (label, type, css) => {
+      const b = make('button', 'flex:1;padding:12px;font-size:16px;font-weight:700;border:0;' +
+        'border-radius:12px;' + css, row);
+      b.type = type;
+      b.textContent = label;
+      return b;
+    };
+    const done = (value) => {
+      back.remove();
+      resolve(value);
+    };
+    button('Cancel', 'button', 'background:#eee;color:#1C1B22').onclick = () => done('');
+    button('Save', 'submit', 'background:#FF7A30;color:#fff');
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      done(JSON.stringify(inputs.map((i) => i.value.trim())));
+    };
+    // keep typing away from the app underneath
+    for (const type of ['keydown', 'keyup', 'keypress']) {
+      back.addEventListener(type, (e) => e.stopPropagation());
+    }
+    inputs[0].focus();
+  });
 };

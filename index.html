@@ -17,8 +17,10 @@
     if (matchMedia('(display-mode: standalone)').matches && !/iPhone|iPad|Android/.test(navigator.userAgent)) {
       resizeTo(430, Math.min(900, screen.availHeight));
     }
+    // iPhone can report the old size right after turning: measure again
+    addEventListener('orientationchange', () => setTimeout(() => dispatchEvent(new Event('resize')), 300));
   </script>
-  <script src="push.js?v=12"></script>
+  <script src="push.js?v=15"></script>
 </head>
 <body style="margin:0;background:#FFF6F0">
   <!-- shown instantly while the app loads -->
