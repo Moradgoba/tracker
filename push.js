@@ -41,32 +41,61 @@ for (const type of ['pointerdown', 'pointerup', 'touchend', 'click']) {
 
 // [pitch, delay in seconds, length, loudness]
 const SOUNDS = {
-  tap: [[880, 0, 0.12, 0.5]], // a soft pop
-  item: [[587, 0, 0.3, 0.5], [880, 0.1, 0.45, 0.5]], // wooden double knock
-  mini: [[1568, 0, 0.05, 0.16]], // side mission: tiny tick
-  missions: [[1319, 0, 0.07, 0.18], [1760, 0.07, 0.14, 0.18]], // all side missions: two small blips
-  all: [[523, 0, 0.9, 0.3], [659, 0.08, 0.9, 0.3], [784, 0.16, 0.9, 0.3], [1319, 0.3, 1.1, 0.3]], // warm chime
+  tap: [[880, 0, 0.14, 0.6]], // a soft pop
+  item: [[587, 0, 0.32, 0.55], [880, 0.1, 0.5, 0.55]], // wooden double knock
+  mini: [[1568, 0, 0.09, 0.3]], // side mission: tiny tick
+  missions: [[1319, 0, 0.11, 0.3], [1760, 0.09, 0.2, 0.3]], // all side missions: two small blips
+  all: [[523, 0, 0.9, 0.34], [659, 0.08, 0.9, 0.34], [784, 0.16, 0.9, 0.34], [1319, 0.3, 1.1, 0.34]], // warm chime
 };
+
+// Everything goes through a limiter, so it can be louder without crackling.
+function speaker() {
+  if (!audio.limiter) {
+    const limiter = audio.createDynamicsCompressor();
+    limiter.threshold.value = -8;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.15;
+    limiter.connect(audio.destination);
+    audio.limiter = limiter;
+  }
+  return audio.limiter;
+}
 
 window.playSound = function (kind) {
   unlockAudio().then(() => {
+    const out = speaker();
     for (const [pitch, delay, length, loudness] of SOUNDS[kind] || SOUNDS.tap) {
       const start = audio.currentTime + 0.02 + delay;
-      const tone = audio.createOscillator();
-      const volume = audio.createGain();
-      tone.type = 'triangle';
-      // the pop slides down a little
-      tone.frequency.setValueAtTime(pitch, start);
-      if (kind === 'tap') tone.frequency.exponentialRampToValueAtTime(pitch / 2, start + length);
-      volume.gain.setValueAtTime(0.0001, start);
-      volume.gain.exponentialRampToValueAtTime(loudness, start + 0.008);
-      volume.gain.exponentialRampToValueAtTime(0.0001, start + length);
-      tone.connect(volume).connect(audio.destination);
-      tone.start(start);
-      tone.stop(start + length + 0.05);
+      // the note, plus a quiet octave above it so phone speakers sound clear
+      for (const [times, share, type] of [[1, 1, 'triangle'], [2, 0.3, 'sine']]) {
+        const tone = audio.createOscillator();
+        const volume = audio.createGain();
+        const end = start + length * (times === 1 ? 1 : 0.6);
+        tone.type = type;
+        tone.frequency.setValueAtTime(pitch * times, start);
+        // the pop slides down a little
+        if (kind === 'tap') tone.frequency.exponentialRampToValueAtTime(pitch * times / 2, end);
+        volume.gain.setValueAtTime(0.0001, start);
+        volume.gain.exponentialRampToValueAtTime(loudness * share, start + 0.005);
+        volume.gain.exponentialRampToValueAtTime(0.0001, end);
+        tone.connect(volume).connect(out);
+        tone.start(start);
+        tone.stop(end + 0.05);
+      }
     }
   }).catch((e) => console.warn('sound failed', e));
 };
+
+// Is the camera (top of the phone) on the left right now?
+window.cameraOnLeft = function () {
+  const angle = typeof window.orientation === 'number'
+    ? window.orientation
+    : (screen.orientation && screen.orientation.angle) || 0;
+  return angle === 90;
+};
+addEventListener('orientationchange', () => setTimeout(() => window.onTurn && window.onTurn(), 350));
 
 // A small .xlsx writer: an Excel file is a zip of XML files.
 const CRC = Array.from({ length: 256 }, (_, n) => {
