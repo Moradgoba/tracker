@@ -20,13 +20,25 @@
     // iPhone can report the old size right after turning: measure again
     addEventListener('orientationchange', () => setTimeout(() => dispatchEvent(new Event('resize')), 300));
   </script>
-  <script src="push.js?v=16"></script>
+  <script src="push.js?v=18"></script>
 </head>
 <body style="margin:0;background:#FFF6F0">
   <!-- shown instantly while the app loads -->
   <div id="splash" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:800 34px -apple-system,sans-serif;color:#FF7A30">Tracker</div>
   <script>
     addEventListener('flutter-first-frame', () => document.getElementById('splash').remove());
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js');
+      addEventListener('flutter-first-frame', async () => {
+        const reg = await navigator.serviceWorker.ready;
+        setTimeout(() => {
+          const loaded = performance.getEntriesByType('resource').map((r) => r.name);
+          reg.active.postMessage([location.href.split(/[?#]/)[0], ...loaded]);
+        }, 1500);
+      });
+    }
+    // ask the phone not to throw away saved data
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
